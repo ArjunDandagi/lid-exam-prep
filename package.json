@@ -1,0 +1,9 @@
+{
+  "name": "lid-berlin-practice",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "parse": "node scripts/parse-questions.js",
+    "start": "npx --yes serve . -p 3000"
+  }
+}
