@@ -4,6 +4,7 @@ let data = null;
 let currentSet = null;
 let currentIndex = 0;
 let answers = [];
+let showEnglish = false;
 
 const app = document.getElementById('app');
 const btnHome = document.getElementById('btn-home');
@@ -35,6 +36,33 @@ function assetUrl(path) {
   return new URL(path, window.location.href).toString();
 }
 
+function getTranslation(item, field = 'text') {
+  return item.translation?.[field] || '';
+}
+
+function renderInlineTranslation(text) {
+  if (!text) return '';
+
+  return `<span class="inline-translation${showEnglish ? ' is-visible' : ''}" lang="en">${escapeHtml(text)}</span>`;
+}
+
+function renderEnglishSwitch(id) {
+  return `
+    <label class="english-switch">
+      <span>English</span>
+      <input type="checkbox" id="${id}" ${showEnglish ? 'checked' : ''}>
+      <span class="switch-track" aria-hidden="true"></span>
+    </label>
+  `;
+}
+
+function bindEnglishSwitch(id, rerender) {
+  document.getElementById(id).addEventListener('change', (event) => {
+    showEnglish = event.target.checked;
+    rerender();
+  });
+}
+
 async function init() {
   app.innerHTML = '<div class="loading">Fragen werden geladen…</div>';
   try {
@@ -52,6 +80,9 @@ function showHome() {
   const completed = Object.keys(scores).length;
 
   app.innerHTML = `
+    <div class="view-tools">
+      ${renderEnglishSwitch('switch-home-english')}
+    </div>
     <section class="hero">
       <h2>Tägliches Üben</h2>
       <p>Wähle ein Set mit 10 Fragen. Antworten werden erst nach allen Fragen mit Lösung und Punktestand angezeigt.</p>
@@ -71,8 +102,14 @@ function showHome() {
               <span class="deck-number">${isBerlin ? '🇩🇪 Berlin' : `Set ${set.id}`}</span>
               ${score != null ? `<span class="deck-score-badge done">${score}/10</span>` : ''}
             </div>
-            <div class="deck-title">${escapeHtml(set.subtitle)}</div>
-            <div class="deck-topic">${escapeHtml(set.topic)}</div>
+            <div class="deck-title">
+              ${escapeHtml(set.subtitle)}
+              ${renderInlineTranslation(getTranslation(set, 'subtitle'))}
+            </div>
+            <div class="deck-topic">
+              ${escapeHtml(set.topic)}
+              ${renderInlineTranslation(getTranslation(set, 'topic'))}
+            </div>
             <div class="deck-meta">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
               10 Fragen
@@ -86,6 +123,8 @@ function showHome() {
   app.querySelectorAll('.deck-card').forEach((card) => {
     card.addEventListener('click', () => startQuiz(parseInt(card.dataset.setId, 10)));
   });
+
+  bindEnglishSwitch('switch-home-english', showHome);
 }
 
 function startQuiz(setId) {
@@ -105,8 +144,14 @@ function renderQuestion() {
   app.innerHTML = `
     <div class="quiz-header">
       <div class="quiz-set-info">
-        <span class="quiz-set-label">${escapeHtml(currentSet.title)} · ${escapeHtml(currentSet.topic)}</span>
-        <span class="quiz-counter">Frage ${currentIndex + 1} von ${total}</span>
+        <div>
+          <span class="quiz-set-label">${escapeHtml(currentSet.title)} · ${escapeHtml(currentSet.topic)}</span>
+          ${renderInlineTranslation(getTranslation(currentSet, 'topic'))}
+        </div>
+        <div class="quiz-header-actions">
+          <span class="quiz-counter">Frage ${currentIndex + 1} von ${total}</span>
+          ${renderEnglishSwitch('switch-question-english')}
+        </div>
       </div>
       <div class="progress-track">
         <div class="progress-fill" style="width: ${progress}%"></div>
@@ -114,12 +159,18 @@ function renderQuestion() {
     </div>
     <div class="question-card">
       <div class="question-number">Frage ${q.id}</div>
-      <p class="question-text">${escapeHtml(q.text)}</p>
+      <div class="question-text">
+        ${escapeHtml(q.text)}
+        ${renderInlineTranslation(getTranslation(q))}
+      </div>
       <div class="options">
         ${q.options.map((opt) => `
           <button type="button" class="option${selected === opt.letter ? ' selected' : ''}" data-letter="${opt.letter}">
             <span class="option-letter">${opt.letter}</span>
-            <span>${escapeHtml(opt.text)}</span>
+            <span class="option-copy">
+              <span>${escapeHtml(opt.text)}</span>
+              ${renderInlineTranslation(getTranslation(opt))}
+            </span>
           </button>
         `).join('')}
       </div>
@@ -138,6 +189,7 @@ function renderQuestion() {
 
   const nextBtn = document.getElementById('btn-next');
   const finishBtn = document.getElementById('btn-finish');
+  bindEnglishSwitch('switch-question-english', renderQuestion);
   if (nextBtn) nextBtn.addEventListener('click', () => { currentIndex++; renderQuestion(); });
   if (finishBtn) finishBtn.addEventListener('click', showResults);
 }
@@ -193,7 +245,10 @@ function showResults() {
         <button type="button" class="btn btn-ghost" id="btn-back">Alle Sets</button>
       </div>
     </section>
-    <h3 style="font-size:1rem;font-weight:600;margin-bottom:1rem;color:var(--text-muted)">Antworten & Lösungen</h3>
+    <div class="review-heading">
+      <h3>Antworten & Lösungen</h3>
+      ${renderEnglishSwitch('switch-results-english')}
+    </div>
     <div class="review-list">
       ${review.map(({ q, userAnswer, userOpt, correctOpt, isCorrect }, i) => `
         <div class="review-item ${isCorrect ? 'correct' : 'incorrect'}">
@@ -201,14 +256,17 @@ function showResults() {
             <span class="review-q-num">Frage ${q.id}</span>
             <span class="review-status ${isCorrect ? 'ok' : 'fail'}">${isCorrect ? '✓ Richtig' : '✗ Falsch'}</span>
           </div>
-          <p class="review-question">${escapeHtml(q.text)}</p>
+          <div class="review-question">
+            ${escapeHtml(q.text)}
+            ${renderInlineTranslation(getTranslation(q))}
+          </div>
           <div class="review-answers">
             <div class="review-answer-row yours ${isCorrect ? '' : 'wrong'}">
-              <strong>Deine Antwort:</strong> ${userOpt ? `${userOpt.letter}) ${escapeHtml(userOpt.text)}` : '—'}
+              <strong>Deine Antwort:</strong> ${userOpt ? `${userOpt.letter}) ${escapeHtml(userOpt.text)}${renderInlineTranslation(getTranslation(userOpt))}` : '—'}
             </div>
             ${!isCorrect ? `
               <div class="review-answer-row correct-ans">
-                <strong>Richtige Antwort:</strong> ${correctOpt.letter}) ${escapeHtml(correctOpt.text)}
+                <strong>Richtige Antwort:</strong> ${correctOpt.letter}) ${escapeHtml(correctOpt.text)}${renderInlineTranslation(getTranslation(correctOpt))}
               </div>
             ` : ''}
           </div>
@@ -219,6 +277,7 @@ function showResults() {
 
   document.getElementById('btn-retry').addEventListener('click', () => startQuiz(currentSet.id));
   document.getElementById('btn-back').addEventListener('click', showHome);
+  bindEnglishSwitch('switch-results-english', showResults);
 }
 
 init();

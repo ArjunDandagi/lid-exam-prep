@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 
+const outPath = path.join(__dirname, '../data/questions.json');
 const input = fs.readFileSync(path.join(__dirname, '../test.md'), 'utf8');
 const lines = input.split('\n');
 
@@ -42,6 +43,33 @@ const topics = {
 const sets = [];
 let currentSet = null;
 let currentQuestion = null;
+
+function loadExistingTranslations() {
+  if (!fs.existsSync(outPath)) return { sets: new Map(), questions: new Map(), options: new Map() };
+
+  const existing = JSON.parse(fs.readFileSync(outPath, 'utf8'));
+  const translations = {
+    sets: new Map(),
+    questions: new Map(),
+    options: new Map(),
+  };
+
+  for (const set of existing.sets || []) {
+    if (set.translation) translations.sets.set(set.id, set.translation);
+
+    for (const question of set.questions || []) {
+      if (question.translation) translations.questions.set(question.id, question.translation);
+
+      for (const option of question.options || []) {
+        if (option.translation) {
+          translations.options.set(`${question.id}:${option.letter}`, option.translation);
+        }
+      }
+    }
+  }
+
+  return translations;
+}
 
 function flushQuestion() {
   if (!currentQuestion || !currentSet) return;
@@ -100,6 +128,22 @@ for (const line of lines) {
 
 flushSet();
 
+const translations = loadExistingTranslations();
+for (const set of sets) {
+  const setTranslation = translations.sets.get(set.id);
+  if (setTranslation) set.translation = setTranslation;
+
+  for (const question of set.questions) {
+    const questionTranslation = translations.questions.get(question.id);
+    if (questionTranslation) question.translation = questionTranslation;
+
+    for (const option of question.options) {
+      const optionTranslation = translations.options.get(`${question.id}:${option.letter}`);
+      if (optionTranslation) option.translation = optionTranslation;
+    }
+  }
+}
+
 if (sets.length !== 31) {
   console.error(`Expected 31 sets, got ${sets.length}`);
   process.exit(1);
@@ -124,7 +168,6 @@ const output = {
   sets,
 };
 
-const outPath = path.join(__dirname, '../data/questions.json');
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
 fs.writeFileSync(outPath, JSON.stringify(output, null, 2));
 console.log(`Parsed ${sets.length} sets, ${sets.reduce((n, s) => n + s.questions.length, 0)} questions → ${outPath}`);
